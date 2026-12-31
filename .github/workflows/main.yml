@@ -5,22 +5,47 @@ on:
     branches:
       - master
 
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
 jobs:
-  deploy:
-    runs-on: ubuntu-18.04
+  build:
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v2
-
-      - name: Setup mdBook
-        uses: peaceiris/actions-mdbook@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          mdbook-version: '0.4.1'
-          # mdbook-version: 'latest'
+          persist-credentials: false
 
-      - run: mdbook build
+      - name: Build mdBook
+        shell: bash
+        run: |
+          archive=mdbook-v0.4.1-x86_64-unknown-linux-gnu.tar.gz
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --output "$archive" "https://github.com/rust-lang/mdBook/releases/download/v0.4.1/$archive"
+          printf '%s  %s\n' a5f6c15107fd5a6c933bbed167d8c130676fa7a0cde225b86fb7fea0e88ac975 "$archive" | sha256sum --check
+          tar -xzf "$archive" mdbook
+          "$RUNNER_TEMP/mdbook" build "$GITHUB_WORKSPACE"
 
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ./book-out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy
-        uses: peaceiris/actions-gh-pages@v3
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./book-out
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
